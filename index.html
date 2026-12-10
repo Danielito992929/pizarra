@@ -306,7 +306,7 @@
    ========================================================= */
 const $ = s => document.querySelector(s);
 const APP_ID = 'pizarra-en-vivo-mahates-v1';
-const APP_VERSION = 'v15';
+const APP_VERSION = 'v16';
 const MAX_SIDE = 4096, MAX_AREA = 4096 * 4096, MAX_PX = 512;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -738,37 +738,66 @@ function floodFill(ctx, W, H, sx, sy, hex, alpha, tol, dilate) {
 }
 
 /* ---------------- aplicar operaciones a la hoja ---------------- */
-function clearSheet() {
-  if (!sctx) return;
-  sctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (cfg.m === 'n') { sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, cfg.w, cfg.h); }
-  else sctx.clearRect(0, 0, cfg.w, cfg.h);
+// La hoja = "base" (todo lo viejo ya pegado) + los últimos trazos (para poder deshacer).
+// Así deshacer nunca redibuja cientos de trazos y la app no se pone lenta con el tiempo.
+let base = null, bctx = null, baseBlank = true, sheetVer = 0;
+const KEEP_OPS = 40, MAX_OPS = 90;
+function clearCtx(c) {
+  if (!c) return;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  if (cfg.m === 'n') { c.fillStyle = '#ffffff'; c.fillRect(0, 0, cfg.w, cfg.h); }
+  else c.clearRect(0, 0, cfg.w, cfg.h);
 }
-function drawCells(op, cells) {
-  if (op.er) { for (let i = 0; i < cells.length; i += 2) sctx.clearRect(cells[i], cells[i + 1], 1, 1); }
-  else { sctx.fillStyle = op.col; for (let i = 0; i < cells.length; i += 2) sctx.fillRect(cells[i], cells[i + 1], 1, 1); }
+function clearSheet() { clearCtx(sctx); }
+function drawCells(op, cells, c = sctx) {
+  if (op.er) { for (let i = 0; i < cells.length; i += 2) c.clearRect(cells[i], cells[i + 1], 1, 1); }
+  else { c.fillStyle = op.col; for (let i = 0; i < cells.length; i += 2) c.fillRect(cells[i], cells[i + 1], 1, 1); }
 }
-function applyOp(op) {
-  if (!sctx || undone.has(op.id)) return;
+function applyOp(op, c = sctx) {
+  if (!c || undone.has(op.id)) return;
   switch (op.t) {
-    case 'stroke': drawStroke(sctx, op); break;
-    case 'pxs': drawCells(op, op.c); break;
-    case 'fill': floodFill(sctx, cfg.w, cfg.h, op.x, op.y, op.col, op.o, cfg.m === 'n' ? 48 : 0, cfg.m === 'n'); break;
-    case 'clear': clearSheet(); break;
+    case 'stroke': drawStroke(c, op); break;
+    case 'pxs': drawCells(op, op.c, c); break;
+    case 'fill': floodFill(c, cfg.w, cfg.h, op.x, op.y, op.col, op.o, cfg.m === 'n' ? 48 : 0, cfg.m === 'n'); break;
+    case 'clear': clearCtx(c); break;
+    default: return;
   }
+  if (c === sctx) sheetVer++;
+}
+function recomputeUndone() {
+  undone = new Set();
+  for (const op of ops) { if (op.t === 'undo') undone.add(op.target); else if (op.t === 'redo') undone.delete(op.target); }
 }
 function replay() {
   replayQueued = false;
   if (!sctx) return;
-  undone = new Set();
-  for (const op of ops) { if (op.t === 'undo') undone.add(op.target); else if (op.t === 'redo') undone.delete(op.target); }
-  clearSheet();
+  recomputeUndone();
+  clearCtx(sctx);
+  if (base && !baseBlank) sctx.drawImage(base, 0, 0);
   for (const op of ops) if (op.t !== 'undo' && op.t !== 'redo') applyOp(op);
   for (const a of actives.values()) if (a.op.t === 'pxs') drawCells(a.op, a.op.c);   // pixeles en curso
-  dirty = true; updateUndoBtns();
+  sheetVer++; dirty = true; updateUndoBtns();
 }
 let replayQueued = false;
 function queueReplay() { if (!replayQueued) { replayQueued = true; setTimeout(replay, 0); } }
+let compactT = 0;
+function scheduleCompact() { clearTimeout(compactT); compactT = setTimeout(compact, 900); }
+function compact() {
+  if (!bctx || ops.length <= MAX_OPS) return;
+  if (mode === 'draw' || replayQueued) { scheduleCompact(); return; }
+  recomputeUndone();
+  const cut = ops.length - KEEP_OPS;
+  for (let i = 0; i < cut; i++) { const op = ops[i]; if (op.t !== 'undo' && op.t !== 'redo') { applyOp(op, bctx); baseBlank = false; } }
+  ops.splice(0, cut);
+  const keep = new Set(ops.map(o => o.id));
+  for (const st of [myStack, myRedo]) { const f = st.filter(id => keep.has(id)); st.length = 0; st.push(...f); }
+  recomputeUndone(); updateUndoBtns();
+}
+function canvasToDataURL(c) {
+  return new Promise(res => c.toBlob(b => { if (!b) return res(null); const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); }, 'image/png'));
+}
+function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
+function setBaseImage(im) { clearCtx(bctx); bctx.drawImage(im, 0, 0, cfg.w, cfg.h); baseBlank = false; }
 
 /* recibe una operación (mía o de otro) */
 function takeOp(op, fromNet) {
@@ -777,7 +806,7 @@ function takeOp(op, fromNet) {
   actives.delete(op.id);
   if (op.t === 'undo' || op.t === 'redo') queueReplay();
   else if (!replayQueued) applyOp(op);
-  dirty = true;
+  dirty = true; scheduleCompact();
   return true;
 }
 function submit(op) {
@@ -1030,7 +1059,7 @@ function commitCur() {
   actives.delete(op.id);
   const len = op.t === 'pxs' ? op.c.length : op.pts.length;
   if (!len) { dirty = true; return; }
-  opIds.add(op.id); ops.push(op); applyOp(op);
+  opIds.add(op.id); ops.push(op); applyOp(op); scheduleCompact();
   myStack.push(op.id); myRedo.length = 0;
   net && net.send('op', op);
   updateUndoBtns(); dirty = true;
@@ -1064,6 +1093,7 @@ function onLive(m, from) {
   if (!m || !m.id || opIds.has(m.id) || !m.st || !Array.isArray(m.p)) return;
   let a = actives.get(m.id);
   if (!a) { a = { op: { ...m.st, id: m.id, pts: [], c: [] }, from }; actives.set(m.id, a); }
+  a.t = now();
   const arr = a.op.t === 'pxs' ? a.op.c : a.op.pts;
   if (typeof m.i === 'number' && m.i !== arr.length) { if (m.i > arr.length) return; arr.length = m.i; }
   arr.push(...m.p);
@@ -1078,12 +1108,26 @@ function onLive(m, from) {
   dirty = true;
 }
 function onCancel(m) { const a = m && actives.get(m.id); if (a) { actives.delete(m.id); if (a.op.t === 'pxs') queueReplay(); dirty = true; } }
-function onSync(m, from) {
+let adoptUntil = 0, adoptedPeer = false;
+async function onSync(m, from) {
   if (!m) return;
   if (!cfg && m.cfg) { const c = sanitizeCfg(m.cfg); if (c) { cfg = c; setHash('#' + cfgToHash(roomCode, cfg)); setupSheet(); } }
-  let added = 0;
-  if (Array.isArray(m.ops)) for (const op of m.ops) if (op && op.id && !opIds.has(op.id)) { opIds.add(op.id); ops.push(op); added++; }
-  if (added) { queueReplay(); }
+  const theirOps = Array.isArray(m.ops) ? m.ops.filter(op => op && op.id) : [];
+  if (typeof m.base === 'string' && !adoptedPeer && now() < adoptUntil && bctx && /^data:image\/png;base64,/.test(m.base)) {
+    // acabo de entrar: tomo el dibujo de quien ya estaba en la sala
+    try {
+      const im = await loadImg(m.base); adoptedPeer = true; setBaseImage(im);
+      const theirIds = new Set(theirOps.map(o => o.id));
+      const mine = ops.filter(o => !theirIds.has(o.id));
+      ops.length = 0; ops.push(...theirOps, ...mine);
+      for (const o of theirOps) opIds.add(o.id);
+      queueReplay();
+    } catch (_) {}
+  } else {
+    let added = 0;
+    for (const op of theirOps) if (!opIds.has(op.id)) { opIds.add(op.id); ops.push(op); added++; }
+    if (added) { queueReplay(); scheduleCompact(); }
+  }
   if (Array.isArray(m.chat)) { let n = 0; for (const c of m.chat) if (addChat(c, true)) n++; if (n) { chat.sort((a, b) => a.t - b.t); renderChat(true); } }
 }
 /* ---- puntito con la foto de cada persona ---- */
@@ -1136,7 +1180,12 @@ function sendCursor(sx, sy) {
   const w = cfg.m === 'p' ? 1 : tool === 'spray' ? sprayRadius(size) * 2 : strokeWidth({ tool, sz: size });
   net.send('cu', { p: prof ? prof.id : '', x: r1(x), y: r1(y), w: r1(w) });
 }
-function sendSync(to) { net.send('sy', { cfg, ops, chat }, to); }
+async function sendSync(to, withBase) {
+  if (!net) return;
+  const msg = { cfg, ops, chat };
+  if (withBase && base && !baseBlank) msg.base = await canvasToDataURL(base);
+  net.send('sy', msg, to);
+}
 function setPeople() {
   $('#peopleN').textContent = peers.size + 1;
   $('#people').classList.toggle('on', peers.size > 0);
@@ -1161,7 +1210,7 @@ function localNet(code) {   // modo de prueba: dos pestañas del mismo navegador
 /* Conexión por servidores públicos (Nostr): funciona entre países y con datos móviles */
 async function relayNet(code) {
   if (!await nostrReady()) throw new Error('offline');
-  const tag = APP_TAG + '-room-' + code, h = {}, known = new Map(), seen = new Set(), parts = new Map(), queue = [];
+  const tag = APP_TAG + '-room-' + code, h = {}, known = new Map(), everKnown = new Set(), seen = new Set(), parts = new Map(), queue = [], slow = [];
   const sk = nostr.generateSecretKey();                 // llave temporal de esta visita
   let busy = false, lastHi = 0, closed = false, sub = null, timers = [];
   const rawSend = obj => {
@@ -1169,20 +1218,20 @@ async function relayNet(code) {
     for (const pr of pool.publish(relayList(), ev)) pr.catch(() => {});
   };
   const pump = () => {
-    if (busy || closed || !queue.length) return;
-    busy = true; try { rawSend(queue.shift()); } catch (_) {}
-    setTimeout(() => { busy = false; pump(); }, 40);
+    if (busy || closed || (!queue.length && !slow.length)) return;
+    busy = true; try { rawSend(queue.length ? queue.shift() : slow.shift()); } catch (_) {}
+    setTimeout(() => { busy = false; pump(); }, queue.length ? 35 : 60);
   };
   const CH = 28000;
   const send = (k, d, to) => {
     const body = JSON.stringify(d === undefined ? null : d);
     if (body.length <= CH) queue.push({ f: me, k, d, to });
-    else { const id = rid(6), n = Math.ceil(body.length / CH); for (let i = 0; i < n; i++) queue.push({ f: me, k: '_p', to, d: { id, k, n, i, s: body.slice(i * CH, (i + 1) * CH) } }); }
+    else { const id = rid(6), n = Math.ceil(body.length / CH); for (let i = 0; i < n; i++) slow.push({ f: me, k: '_p', to, d: { id, k, n, i, s: body.slice(i * CH, (i + 1) * CH) } }); }
     pump();
   };
   let fresh = true;
   const hello = force => { if (force || Date.now() - lastHi > 2000) { lastHi = Date.now(); queue.unshift({ f: me, k: 'hi', d: fresh ? { fresh: 1 } : null }); fresh = false; pump(); } };
-  const touch = f => { const isNew = !known.has(f); known.set(f, Date.now()); if (isNew) { hello(true); h.join && h.join(f); } };
+  const touch = f => { const isNew = !known.has(f); known.set(f, Date.now()); if (isNew) { const again = everKnown.has(f); everKnown.add(f); hello(true); h.join && h.join(f, again); } };
   const onEvent = ev => {
     if (closed || seen.has(ev.id)) return;
     seen.add(ev.id); if (seen.size > 4000) seen.clear();
@@ -1191,7 +1240,7 @@ async function relayNet(code) {
     if (m.k === 'bye') { if (known.delete(m.f)) h.leave && h.leave(m.f); return; }
     touch(m.f);
     if (m.to && m.to !== me) return;
-    if (m.k === 'hi') { if (m.d && m.d.fresh && h.join) { hello(); h.join(m.f); } return; }   // recargó la página: se le reenvía el dibujo
+    if (m.k === 'hi') { if (m.d && m.d.fresh && h.join && everKnown.has(m.f) && Date.now() - (known.get(m.f) || 0) < 1000) { hello(); h.join(m.f, false); } return; }   // recargó la página: se le reenvía el dibujo
     if (m.k === '_p') {
       const d = m.d || {}; if (typeof d.s !== 'string' || !(d.n > 0) || d.n > 400) return;
       const key = m.f + d.id; let p = parts.get(key);
@@ -1208,10 +1257,10 @@ async function relayNet(code) {
     start() {
       sub = pool.subscribeMany(relayList(), { kinds: [25050], '#t': [tag], since: Math.floor(Date.now() / 1000) - 5 }, { onevent: onEvent });
       setTimeout(() => hello(true), 250);
-      timers.push(setInterval(() => hello(true), 8000));
+      timers.push(setInterval(() => hello(true), 6000));
       timers.push(setInterval(() => {
         const t = Date.now();
-        for (const [f, last] of known) if (t - last > 20000) { known.delete(f); h.leave && h.leave(f); }
+        for (const [f, last] of known) if (t - last > 30000) { known.delete(f); h.leave && h.leave(f); }
         for (const [k, p] of parts) if (t - p.t > 60000) parts.delete(k);
       }, 5000));
     },
@@ -1237,7 +1286,12 @@ async function connect(code) {
   if (prof) net.send('pf', prof);
   if (net.start) net.start();
   addEventListener('pagehide', () => { try { net && net.leave(); } catch (_) {} });
-  net.onJoin(id => { if (!peers.has(id)) { peers.add(id); setPeople(); toast('👋 Alguien entró a la sala'); } sendSync(id); if (prof) net.send('pf', prof, id); });
+  net.onJoin((id, again) => {
+    const isNew = !peers.has(id);
+    if (isNew) { peers.add(id); setPeople(); if (!again) toast('👋 Alguien entró a la sala'); }
+    if (prof) net.send('pf', prof, id);
+    sendSync(id, !again);            // si solo se cortó un momento, se mandan solo los trazos recientes (rápido)
+  });
   net.onLeave(id => {
     if (peers.delete(id)) { setPeople(); const p = profiles[peerPid.get(id)]; toast(p ? `${p.name} salió de la sala` : 'Alguien salió de la sala'); }
     const k = cursors.get(id); if (k) { k.el.remove(); cursors.delete(id); }
@@ -1317,8 +1371,12 @@ $('#menuBtn').onclick = async () => {
     const ok = await modal('¿Borrar todo?', 'Se borra la hoja para todas las personas de la sala. Puedes deshacerlo con ↶.', [['Sí, borrar todo', true, 'danger'], ['Cancelar', false, 'ghost']]);
     if (ok) submit({ t: 'clear' });
   } else if (r === 'new') {
-    const ok = await modal('¿Volver a las salas?', 'La sala queda guardada en la lista. El dibujo no: guárdalo con 💾 si lo quieres conservar.', [['Volver', true, 'main'], ['Cancelar', false, 'ghost']]);
-    if (ok) { net && net.leave(); try { sessionStorage.setItem('pz-volver', '1'); } catch (_) {} goHome(); }
+    const ok = await modal('¿Volver a las salas?', 'El dibujo queda guardado en la sala.', [['Volver', true, 'main'], ['Cancelar', false, 'ghost']]);
+    if (ok) {
+      toast('Guardando el dibujo…', 8000);
+      await Promise.race([saveDrawing(), new Promise(r => setTimeout(r, 8000))]);
+      net && net.leave(); try { sessionStorage.setItem('pz-volver', '1'); } catch (_) {} goHome();
+    }
   }
 };
 addEventListener('keydown', e => {
@@ -1471,17 +1529,77 @@ function saveChat() {
 showName();
 
 /* =========================================================
+   DIBUJO GUARDADO EN LA SALA (aunque todos salgan)
+   ========================================================= */
+let savedVer = 0, saving = false, loadedStoreVer = -1;
+const dibD = () => APP_TAG + ':dib:' + roomCode;
+const dibP = i => APP_TAG + ':dibp:' + roomCode + ':' + i;
+async function pubRep(d, t, content) {
+  if (LOCAL || !await nostrReady()) return false;
+  const ev = nostr.finalizeEvent({ kind: 30078, created_at: Math.floor(Date.now() / 1000), tags: [['d', d], ['t', t]], content: JSON.stringify(content) }, keyBytes);
+  try { await Promise.any(pool.publish(relayList(), ev)); return true; } catch (_) { return false; }
+}
+async function saveDrawing(force) {
+  if (!sheet || saving || (!force && sheetVer === savedVer)) return;
+  saving = true;
+  try {
+    const ver = sheetVer;
+    const url = await canvasToDataURL(sheet); if (!url) return;
+    const CH = 30000, n = Math.ceil(url.length / CH), v = rid(6);
+    if (n > 120) return;                                     // demasiado grande para guardar
+    for (let i = 0; i < n; i++) {
+      await pubRep(dibP(i), APP_TAG + '-dibp', { v, i, s: url.slice(i * CH, (i + 1) * CH) });
+      await new Promise(r => setTimeout(r, 120));
+    }
+    if (await pubRep(dibD(), APP_TAG + '-dib', { v, n, w: cfg.w, h: cfg.h, at: Date.now() })) savedVer = ver;
+  } catch (_) {} finally { saving = false; }
+}
+async function loadDrawing() {
+  if (LOCAL || !await nostrReady()) return;
+  try {
+    const man = await pool.querySync(relayList(), { kinds: [30078], authors: [PUB], '#d': [dibD()] }, { maxWait: 4000 });
+    if (!man.length) return;
+    const last = man.sort((a, b) => b.created_at - a.created_at)[0];
+    const meta = JSON.parse(last.content);
+    if (!(meta.n > 0 && meta.n <= 120) || meta.w !== cfg.w || meta.h !== cfg.h) return;
+    const ds = Array.from({ length: meta.n }, (_, i) => dibP(i));
+    const evs = await pool.querySync(relayList(), { kinds: [30078], authors: [PUB], '#d': ds }, { maxWait: 6000 });
+    const parts = new Array(meta.n);
+    for (const e of evs.sort((a, b) => a.created_at - b.created_at)) { try { const c = JSON.parse(e.content); if (c.v === meta.v && c.i >= 0 && c.i < meta.n) parts[c.i] = c.s; } catch (_) {} }
+    if (parts.some(x => typeof x !== 'string')) return;
+    const url = parts.join('');
+    if (!/^data:image\/png;base64,/.test(url)) return;
+    const im = await loadImg(url);
+    if (adoptedPeer) return;                                  // alguien de la sala ya me pasó un dibujo más nuevo
+    setBaseImage(im); queueReplay(); savedVer = -1;
+    toast('🖼️ Dibujo de la sala recuperado');
+  } catch (e) { console.error(e); }
+}
+function amSaver() { return [me, ...peers].sort()[0] === me; }   // solo uno guarda, para no repetir
+setInterval(() => { if (sheet && !document.hidden && amSaver()) saveDrawing(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (document.hidden && sheet) saveDrawing(); });
+// trazos que quedaron colgados (si se perdió su último mensaje)
+setInterval(() => {
+  let px = false, t = now();
+  for (const [k, a] of actives) if (a.from !== me && a.t && t - a.t > 6000) { actives.delete(k); if (a.op.t === 'pxs') px = true; dirty = true; }
+  if (px) queueReplay();
+}, 3000);
+
+/* =========================================================
    ARRANQUE
    ========================================================= */
 function setupSheet() {
   sheet = document.createElement('canvas'); sheet.width = cfg.w; sheet.height = cfg.h;
   sctx = sheet.getContext('2d');
   if (!sctx) { toast('Tu celular no aguanta una hoja tan grande. Elige una más pequeña.', 5000); return; }
+  base = document.createElement('canvas'); base.width = cfg.w; base.height = cfg.h; bctx = base.getContext('2d');
+  clearCtx(bctx); baseBlank = true;
+  loadDrawing();
   $('#wait').hidden = true;
   buildTools(); resize(); fit(); replay();
 }
 function startRoom(code, c) {
-  roomCode = code; cfg = c;
+  roomCode = code; cfg = c; adoptUntil = now() + 20000;
   $('#start').hidden = true; $('#app').hidden = false;
     buildPalette(); setColor(color); renderRecent(); updateUndoBtns(); setPeople();
   resize();
