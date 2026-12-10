@@ -79,6 +79,9 @@
   /* puntito de cada persona */
   .cur{position:absolute;left:0;top:0;z-index:4;pointer-events:none;transition:opacity .4s;will-change:transform}
   .cur .av{position:absolute;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.45);transition:width .15s,height .15s,left .2s,top .2s}
+  .say{position:absolute;left:0;top:0;background:#fff;color:#1f1b2e;border-radius:16px;padding:7px 12px;font-size:14px;font-weight:600;max-width:210px;width:max-content;
+    box-shadow:0 4px 14px rgba(0,0,0,.35);word-wrap:break-word;white-space:pre-wrap;animation:bubIn .25s ease-out;transition:opacity .4s}
+  .say.out{opacity:0}
   .cur .tip{position:absolute;width:8px;height:8px;left:-4px;top:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
   .bub{display:flex;gap:8px;align-items:flex-start}
   .bub .av{width:28px;height:28px;font-size:12px}
@@ -1086,9 +1089,23 @@ function placeCursors() {
     const left = sx + g + d > innerWidth - 4 ? -(g + d) : g;          // si no cabe a la derecha, va a la izquierda
     const top = sy - g - d < topH() + 4 ? g : -(g + d);                // si no cabe arriba, va abajo
     const key = d + ',' + left + ',' + top;
+    k.al = left; k.at = top; k.ad = d;
     if (key !== k.d) { const a = k.av.style; a.width = a.height = d + 'px'; a.left = left + 'px'; a.top = top + 'px'; if (!a.backgroundImage) a.fontSize = Math.round(d * 0.45) + 'px'; k.d = key; }
-    const vis = t - k.t < 2500 ? '1' : '0'; if (k.el.style.opacity !== vis) k.el.style.opacity = vis;
+    const vis = (t - k.t < 2500 || t < (k.sayUntil || 0)) ? '1' : '0'; if (k.el.style.opacity !== vis) k.el.style.opacity = vis;
+    if (k.say) {                                   // globito del chat junto a la foto
+      const w = k.say.offsetWidth, h = k.say.offsetHeight, ax = sx + k.al, ay = sy + k.at;
+      let x = clamp(ax + k.ad / 2 - w / 2, 6, innerWidth - w - 6), y = ay - h - 8;
+      if (y < topH() + 4) y = ay + k.ad + 8;
+      k.say.style.left = Math.round(x - sx) + 'px'; k.say.style.top = Math.round(y - sy) + 'px';
+    }
   }
+}
+function sayAt(k, text) {
+  if (k.say) k.say.remove();
+  const b = document.createElement('div'); b.className = 'say';
+  b.textContent = text.length > 120 ? text.slice(0, 120) + '…' : text;
+  k.el.appendChild(b); k.say = b; k.sayUntil = now() + 6000; k.sx = -1;
+  setTimeout(() => { if (k.say === b) { b.classList.add('out'); setTimeout(() => { b.remove(); if (k.say === b) k.say = null; }, 400); } }, 6000);
 }
 function sendCursor(sx, sy) {
   if (!net || !peers.size || now() - lastCu < 60) return;
@@ -1145,7 +1162,7 @@ async function connect(code) {
   net.on('lv', onLive);
   net.on('cx', onCancel);
   net.on('sy', onSync);
-  net.on('ch', m => { if (addChat(m)) { renderChat(); notifyChat(m); } });
+  net.on('ch', (m, from) => { if (addChat(m)) { renderChat(); notifyChat(m, from); } });
   net.on('pf', (m, from) => { const p = m && cleanProf(m.id, m); if (p) { profiles[p.id] = p; peerPid.set(from, p.id); const k = cursors.get(from); if (k) { k.el.remove(); cursors.delete(from); } renderChat(true); } });
   net.on('cu', (m, from) => { if (m && isFinite(m.x) && isFinite(m.y)) moveCursor(from, m); });
   if (prof) net.send('pf', prof);
@@ -1312,10 +1329,12 @@ function renderChat(full) {          // solo dibuja la lista si el chat está ab
   list.scrollTop = list.scrollHeight;
 }
 function updBadge() { const b = $('#chatBadge'); b.hidden = unread === 0; b.textContent = unread > 9 ? '9+' : unread; }
-function notifyChat(c) {
+function notifyChat(c, peerId) {
   if (c.from === me || chatOpen) return;
   unread++; updBadge();
   if (chatHidden) return;
+  const k = peerId && cursors.get(peerId);
+  if (k) { sayAt(k, c.text); return; }      // globito al lado de su foto en la hoja
   const box = $('#bubbles'), el = document.createElement('div'); el.className = 'bub';
   el.appendChild(avatar(profiles[c.pid] || { id: c.from, name: c.name }, 28));
   const tx = document.createElement('div');
