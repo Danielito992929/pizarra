@@ -482,7 +482,9 @@ function renderProfiles() {
   for (const p of list) {
     const b = document.createElement('button'); b.className = 'row';
     b.appendChild(avatar(p, 46));
-    const tx = document.createElement('div'); tx.className = 'tx'; const n = document.createElement('b'); n.textContent = p.name; tx.appendChild(n); b.appendChild(tx);
+    const tx = document.createElement('div'); tx.className = 'tx'; const n = document.createElement('b'); n.textContent = p.name; tx.appendChild(n);
+    if (prof && prof.id === p.id) { const sm = document.createElement('small'); sm.textContent = 'Usado en este celular'; tx.appendChild(sm); }
+    b.appendChild(tx);
     const go = document.createElement('span'); go.className = 'go'; go.textContent = '➜'; b.appendChild(go);
     b.onclick = () => selectProf(p);
     box.appendChild(b);
@@ -1224,7 +1226,7 @@ $('#menuBtn').onclick = async () => {
     if (ok) submit({ t: 'clear' });
   } else if (r === 'new') {
     const ok = await modal('¿Volver a las salas?', 'La sala queda guardada en la lista. El dibujo no: guárdalo con 💾 si lo quieres conservar.', [['Volver', true, 'main'], ['Cancelar', false, 'ghost']]);
-    if (ok) { net && net.leave(); goHome(); }
+    if (ok) { net && net.leave(); try { sessionStorage.setItem('pz-volver', '1'); } catch (_) {} goHome(); }
   }
 };
 addEventListener('keydown', e => {
@@ -1407,13 +1409,12 @@ requestAnimationFrame(render);
   const q = new URLSearchParams(location.hash.slice(1));
   const code = (q.get('sala') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const c = q.get('modo') ? sanitizeCfg({ m: q.get('modo'), w: q.get('w'), h: q.get('h') }) : null;
-  if (code.length >= 4 && prof) startRoom(code, c);
-  else {
-    if (code.length >= 4) { pendingRoom = { code, cfg: c }; $('#pendNote').hidden = false; $('#pendNote').textContent = '👋 Te invitaron a una sala. Elige tu perfil para entrar.'; }
-    $('#start').hidden = false; renderSizeChips();
-    showScreen(prof ? 'lobby' : 'pick');
-    refreshStart();
-  }
+  let back = false;
+  try { back = sessionStorage.getItem('pz-volver') === '1'; sessionStorage.removeItem('pz-volver'); } catch (_) {}
+  if (code.length >= 4) { pendingRoom = { code, cfg: c }; $('#pendNote').hidden = false; $('#pendNote').textContent = '👋 Te invitaron a una sala. Elige tu perfil para entrar.'; }
+  $('#start').hidden = false; renderSizeChips();
+  showScreen(back && prof && !pendingRoom ? 'lobby' : 'pick');   // siempre se elige perfil primero (salvo al volver de una sala)
+  refreshStart();
 })();
 </script>
 </body>
