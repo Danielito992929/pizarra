@@ -235,6 +235,7 @@
       </div>
     </section>
     <p class="note" id="storeNote" style="text-align:center;margin-top:18px"></p>
+    <p class="note" id="verNote" style="text-align:center;opacity:.6"></p>
   </div>
 </div>
 
@@ -303,6 +304,7 @@
    ========================================================= */
 const $ = s => document.querySelector(s);
 const APP_ID = 'pizarra-en-vivo-mahates-v1';
+const APP_VERSION = 'v13';
 const MAX_SIDE = 4096, MAX_AREA = 4096 * 4096, MAX_PX = 512;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -1185,6 +1187,7 @@ async function relayNet(code) {
   };
   return {
     send, on(k, f) { h['a:' + k] = f; }, onJoin(f) { h.join = f; }, onLeave(f) { h.leave = f; },
+    status() { let n = 0; try { for (const [, ok] of pool.listConnectionStatus()) if (ok) n++; } catch (_) {} return `conectado a ${n} servidores`; },
     start() {
       sub = pool.subscribeMany(relayList(), { kinds: [25050], '#t': [tag], since: Math.floor(Date.now() / 1000) - 5 }, { onevent: onEvent });
       setTimeout(() => hello(true), 400);
@@ -1282,7 +1285,7 @@ $('#codeBtn').onclick = share;
 $('#callBtn').onclick = openCall;
 $('#saveBtn').onclick = save;
 $('#menuBtn').onclick = async () => {
-  const r = await modal('Menú', (rooms[roomCode] ? rooms[roomCode].name : 'Sala ' + roomCode) + (prof ? ` · ${prof.name}` : ''), [
+  const r = await modal('Menú', (rooms[roomCode] ? rooms[roomCode].name : 'Sala ' + roomCode) + (prof ? ` · ${prof.name}` : '') + ` · ${APP_VERSION}` + (net && net.status ? ` · ${net.status()}` : ''), [
     ['🔗 Compartir link de la sala', 'share'], ['📞 Abrir llamada en Jitsi', 'call'], ['💾 Guardar dibujo', 'save'],
     ['📝 Guardar chat', 'savechat'], [chatHidden ? '💬 Abrir chat' : '🔕 Cerrar chat', 'togglechat'],
     ['🧹 Borrar toda la hoja (para todos)', 'clear', 'danger'], ['🏠 Volver a las salas', 'new'], ['Cerrar', null, 'ghost']]);
@@ -1473,7 +1476,18 @@ addEventListener('resize', () => { resize(); });
 addEventListener('hashchange', () => location.reload());
 requestAnimationFrame(render);
 
+(async function autoUpdate() {      // si hay versión nueva en GitHub, la carga sola
+  try {
+    const txt = await (await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' })).text();
+    const m = txt.match(/const APP_VERSION = '([^']+)'/);
+    if (m && m[1] !== APP_VERSION) {
+      let tries = 0; try { tries = +sessionStorage.getItem('pz-upd-' + m[1]) || 0; sessionStorage.setItem('pz-upd-' + m[1], tries + 1); } catch (_) {}
+      if (tries < 2) location.replace(location.pathname + '?v=' + m[1] + '-' + Date.now().toString(36) + location.hash);
+    }
+  } catch (_) {}
+})();
 (function init() {
+  $('#verNote').textContent = 'Versión ' + APP_VERSION;
   loadProfiles(cacheGet('perfil')); loadRooms(cacheGet('sala'));
   if (prof) { myName = prof.name; showName(); }
   const q = new URLSearchParams(location.hash.slice(1));
