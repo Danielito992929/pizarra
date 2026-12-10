@@ -303,7 +303,6 @@
    ========================================================= */
 const $ = s => document.querySelector(s);
 const APP_ID = 'pizarra-en-vivo-mahates-v1';
-const TRYSTERO_URL = 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
 const MAX_SIDE = 4096, MAX_AREA = 4096 * 4096, MAX_PX = 512;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -918,8 +917,8 @@ cv.addEventListener('pointermove', e => {
   if (mode === 'draw' && down && e.pointerId === down.id && cur) {
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     for (const ev of (evs.length ? evs : [e])) { const [wx, wy] = toWorld(ev.clientX, ev.clientY); cur.op.t === 'pxs' ? addPx(wx, wy) : addPt(wx, wy); }
-    if (now() - lastLive > 45) sendLive();
-    else if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = 0; sendLive(); }, 50);
+    if (now() - lastLive > 130) sendLive();
+    else if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = 0; sendLive(); }, 140);
   } else if (mode === 'pan') {
     view.x = panS.vx + (p.x - panS.x); view.y = panS.vy + (p.y - panS.y); dirty = true;
   } else if (mode === 'gesture') moveGesture();
@@ -1054,6 +1053,12 @@ function onLive(m, from) {
   if (typeof m.i === 'number' && m.i !== arr.length) { if (m.i > arr.length) return; arr.length = m.i; }
   arr.push(...m.p);
   if (a.op.t === 'pxs' && sctx) drawCells(a.op, m.p);
+  const n = arr.length;
+  if (n >= 2) {
+    const st = a.op, px = st.t === 'pxs';
+    const w = px ? 1 : st.tool === 'spray' ? sprayRadius(st.sz) * 2 : strokeWidth(st);
+    moveCursor(from, { x: arr[n - 2] + (px ? 0.5 : 0), y: arr[n - 1] + (px ? 0.5 : 0), w });
+  }
   dirty = true;
 }
 function onCancel(m) { const a = m && actives.get(m.id); if (a) { actives.delete(m.id); if (a.op.t === 'pxs') queueReplay(); dirty = true; } }
@@ -1108,7 +1113,7 @@ function sayAt(k, text) {
   setTimeout(() => { if (k.say === b) { b.classList.add('out'); setTimeout(() => { b.remove(); if (k.say === b) k.say = null; }, 400); } }, 6000);
 }
 function sendCursor(sx, sy) {
-  if (!net || !peers.size || now() - lastCu < 60) return;
+  if (!net || !peers.size || mode === 'draw' || now() - lastCu < 200) return;
   lastCu = now(); const [x, y] = toWorld(sx, sy);
   const w = cfg.m === 'p' ? 1 : tool === 'spray' ? sprayRadius(size) * 2 : strokeWidth({ tool, sz: size });
   net.send('cu', { p: prof ? prof.id : '', x: r1(x), y: r1(y), w: r1(w) });
@@ -1135,23 +1140,67 @@ function localNet(code) {   // modo de prueba: dos pestañas del mismo navegador
     leave() { try { bc.postMessage({ k: 'bye', from: id }); bc.close(); } catch (_) {} }
   };
 }
-async function trysteroNet(code) {
-  const { joinRoom } = await import(TRYSTERO_URL);
-  const room = await Promise.resolve(joinRoom({ appId: APP_ID, identity: 'none', maxReceiveBytes: 200 * 1024 * 1024 }, 'sala-' + code));
-  const acts = {};
-  const act = k => acts[k] || (acts[k] = room.makeAction(k));
-  for (const k of ['op', 'lv', 'cx', 'sy', 'ch', 'pf', 'cu']) act(k);
+/* Conexión por servidores públicos (Nostr): funciona entre países y con datos móviles */
+async function relayNet(code) {
+  if (!await nostrReady()) throw new Error('offline');
+  const tag = APP_TAG + '-room-' + code, h = {}, known = new Map(), seen = new Set(), parts = new Map(), queue = [];
+  const sk = nostr.generateSecretKey();                 // llave temporal de esta visita
+  let busy = false, lastHi = 0, closed = false, sub = null, timers = [];
+  const rawSend = obj => {
+    const ev = nostr.finalizeEvent({ kind: 25050, created_at: Math.floor(Date.now() / 1000), tags: [['t', tag]], content: JSON.stringify(obj) }, sk);
+    for (const pr of pool.publish(relayList(), ev)) pr.catch(() => {});
+  };
+  const pump = () => {
+    if (busy || closed || !queue.length) return;
+    busy = true; try { rawSend(queue.shift()); } catch (_) {}
+    setTimeout(() => { busy = false; pump(); }, 85);
+  };
+  const CH = 28000;
+  const send = (k, d, to) => {
+    const body = JSON.stringify(d === undefined ? null : d);
+    if (body.length <= CH) queue.push({ f: me, k, d, to });
+    else { const id = rid(6), n = Math.ceil(body.length / CH); for (let i = 0; i < n; i++) queue.push({ f: me, k: '_p', to, d: { id, k, n, i, s: body.slice(i * CH, (i + 1) * CH) } }); }
+    pump();
+  };
+  const hello = force => { if (force || Date.now() - lastHi > 2000) { lastHi = Date.now(); queue.unshift({ f: me, k: 'hi' }); pump(); } };
+  const touch = f => { const isNew = !known.has(f); known.set(f, Date.now()); if (isNew) { hello(true); h.join && h.join(f); } };
+  const onEvent = ev => {
+    if (closed || seen.has(ev.id)) return;
+    seen.add(ev.id); if (seen.size > 4000) seen.clear();
+    let m; try { m = JSON.parse(ev.content); } catch (_) { return; }
+    if (!m || typeof m.f !== 'string' || m.f === me) return;
+    if (m.k === 'bye') { if (known.delete(m.f)) h.leave && h.leave(m.f); return; }
+    touch(m.f);
+    if (m.to && m.to !== me) return;
+    if (m.k === 'hi') return;
+    if (m.k === '_p') {
+      const d = m.d || {}; if (typeof d.s !== 'string' || !(d.n > 0) || d.n > 400) return;
+      const key = m.f + d.id; let p = parts.get(key);
+      if (!p) { p = { got: new Array(d.n), cnt: 0, k: d.k, t: Date.now() }; parts.set(key, p); }
+      if (p.got[d.i] === undefined) { p.got[d.i] = d.s; p.cnt++; }
+      if (p.cnt === d.n) { parts.delete(key); try { const full = JSON.parse(p.got.join('')); h['a:' + p.k] && h['a:' + p.k](full, m.f); } catch (_) {} }
+      return;
+    }
+    h['a:' + m.k] && h['a:' + m.k](m.d, m.f);
+  };
   return {
-    send(k, d, to) { try { const p = act(k).send(d, to ? { target: to } : undefined); p && p.catch && p.catch(() => {}); } catch (_) {} },
-    on(k, f) { act(k).onMessage((d, ctx) => f(d, ctx && ctx.peerId)); },
-    onJoin(f) { room.onPeerJoin(c => f(c.peerId)); },
-    onLeave(f) { room.onPeerLeave(c => f(c.peerId)); },
-    leave() { try { room.leave(); } catch (_) {} }
+    send, on(k, f) { h['a:' + k] = f; }, onJoin(f) { h.join = f; }, onLeave(f) { h.leave = f; },
+    start() {
+      sub = pool.subscribeMany(relayList(), { kinds: [25050], '#t': [tag], since: Math.floor(Date.now() / 1000) - 5 }, { onevent: onEvent });
+      setTimeout(() => hello(true), 400);
+      timers.push(setInterval(() => hello(true), 8000));
+      timers.push(setInterval(() => {
+        const t = Date.now();
+        for (const [f, last] of known) if (t - last > 25000) { known.delete(f); h.leave && h.leave(f); }
+        for (const [k, p] of parts) if (t - p.t > 60000) parts.delete(k);
+      }, 5000));
+    },
+    leave() { try { rawSend({ f: me, k: 'bye' }); } catch (_) {} closed = true; timers.forEach(clearInterval); try { sub && sub.close(); } catch (_) {} }
   };
 }
 async function connect(code) {
   try {
-    net = new URLSearchParams(location.search).has('local') ? localNet(code) : await trysteroNet(code);
+    net = (QS.has('local') && !QS.get('relay')) ? localNet(code) : await relayNet(code);
   } catch (err) {
     console.error(err); net = null;
     toast('Sin conexión: puedes dibujar, pero solo tú lo verás', 4000);
@@ -1166,6 +1215,8 @@ async function connect(code) {
   net.on('pf', (m, from) => { const p = m && cleanProf(m.id, m); if (p) { profiles[p.id] = p; peerPid.set(from, p.id); const k = cursors.get(from); if (k) { k.el.remove(); cursors.delete(from); } renderChat(true); } });
   net.on('cu', (m, from) => { if (m && isFinite(m.x) && isFinite(m.y)) moveCursor(from, m); });
   if (prof) net.send('pf', prof);
+  if (net.start) net.start();
+  addEventListener('pagehide', () => { try { net && net.leave(); } catch (_) {} });
   net.onJoin(id => { if (!peers.has(id)) { peers.add(id); setPeople(); toast('👋 Alguien entró a la sala'); } sendSync(id); if (prof) net.send('pf', prof, id); });
   net.onLeave(id => {
     if (peers.delete(id)) { setPeople(); const p = profiles[peerPid.get(id)]; toast(p ? `${p.name} salió de la sala` : 'Alguien salió de la sala'); }
