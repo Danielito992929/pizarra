@@ -180,6 +180,7 @@
   #chatIn:focus{outline:none;border-color:var(--accent)}
   #chatSend{width:44px;height:44px;border-radius:50%;background:var(--accent);font-size:18px;flex:none}
   .mIn{width:100%;background:var(--bg);border:2px solid var(--panel2);color:var(--txt);border-radius:12px;padding:12px;font-size:16px;-webkit-user-select:text;user-select:text}
+  @media (max-width:430px){ #codeBtn span{display:none} }
   @media (max-width:380px){ .ib{width:34px;font-size:19px} #people{padding:0 3px} #codeBtn{padding:0 7px} #codeBtn span:first-child{display:none} }
 </style>
 </head>
@@ -251,6 +252,7 @@
     <button class="ib" id="redoBtn" title="Rehacer">↷</button>
     <button class="ib" id="saveBtn" title="Guardar">💾</button>
     <button class="ib" id="callBtn" title="Llamada Jitsi">📞</button>
+    <button class="ib" id="clearBtn" title="Borrar todo">🗑️</button>
     <button class="ib" id="menuBtn" title="Menú">⋮</button>
   </div>
 
@@ -304,7 +306,7 @@
    ========================================================= */
 const $ = s => document.querySelector(s);
 const APP_ID = 'pizarra-en-vivo-mahates-v1';
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 const MAX_SIDE = 4096, MAX_AREA = 4096 * 4096, MAX_PX = 512;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -607,7 +609,9 @@ const ops = [];               // historial de operaciones (de todos)
 const opIds = new Set();
 let undone = new Set();       // ids deshechos
 const actives = new Map();    // trazos en curso: id -> {op, from}
-const me = rid(8);
+const me = (() => { try { let v = sessionStorage.getItem('pz-me'); if (!v) { v = rid(8); sessionStorage.setItem('pz-me', v); } return v; } catch (_) { return rid(8); } })();
+const SESSION = rid(4);
+const newId = () => me + '-' + SESSION + '-' + (++opCounter);
 let opCounter = 0;
 const myStack = [], myRedo = [];
 let tool = 'pincel', prevTool = 'pincel', color = '#000000', size = 8, opacity = 1;
@@ -777,7 +781,7 @@ function takeOp(op, fromNet) {
   return true;
 }
 function submit(op) {
-  op.id = me + '-' + (++opCounter);
+  op.id = newId();
   takeOp(op);
   if (op.t !== 'undo' && op.t !== 'redo') { myStack.push(op.id); myRedo.length = 0; }
   net && net.send('op', op);
@@ -794,7 +798,7 @@ function undo() {
 function redo() {
   while (myRedo.length) {
     const id = myRedo.pop();
-    if (undone.has(id)) { myStack.push(id); undone.delete(id); const op = { t: 'redo', target: id }; op.id = me + '-' + (++opCounter); takeOp(op); net && net.send('op', op); updateUndoBtns(); return; }
+    if (undone.has(id)) { myStack.push(id); undone.delete(id); const op = { t: 'redo', target: id }; op.id = newId(); takeOp(op); net && net.send('op', op); updateUndoBtns(); return; }
   }
   toast('Nada para rehacer');
 }
@@ -919,8 +923,8 @@ cv.addEventListener('pointermove', e => {
   if (mode === 'draw' && down && e.pointerId === down.id && cur) {
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     for (const ev of (evs.length ? evs : [e])) { const [wx, wy] = toWorld(ev.clientX, ev.clientY); cur.op.t === 'pxs' ? addPx(wx, wy) : addPt(wx, wy); }
-    if (now() - lastLive > 130) sendLive();
-    else if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = 0; sendLive(); }, 140);
+    if (now() - lastLive > 70) sendLive();
+    else if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = 0; sendLive(); }, 80);
   } else if (mode === 'pan') {
     view.x = panS.vx + (p.x - panS.x); view.y = panS.vy + (p.y - panS.y); dirty = true;
   } else if (mode === 'gesture') moveGesture();
@@ -963,7 +967,7 @@ function moveGesture() {
 function curSize() { return cur ? (cur.op.t === 'pxs' ? cur.op.c.length / 2 : cur.op.pts.length / 2) : 0; }
 function startStroke(wx, wy) {
   const op = { t: 'stroke', tool, col: color, sz: size, o: opacity, seed: (Math.random() * 1e9) | 0, pts: [] };
-  op.id = me + '-' + (++opCounter);
+  op.id = newId();
   const minD = tool === 'spray' ? Math.max(sprayRadius(size) * 0.25, 1.5 / view.s) : 1.2 / view.s;
   cur = { op, sent: 0, minD };
   actives.set(op.id, { op, from: me });
@@ -978,7 +982,7 @@ function addPt(wx, wy) {
 /* ---- pixel art ---- */
 function startPx(wx, wy) {
   const op = { t: 'pxs', col: color, er: tool === 'pxborrar', c: [] };
-  op.id = me + '-' + (++opCounter);
+  op.id = newId();
   cur = { op, sent: 0, set: new Set(), last: null };
   actives.set(op.id, { op, from: me });
   addPx(wx, wy);
@@ -1115,7 +1119,7 @@ function sayAt(k, text) {
   setTimeout(() => { if (k.say === b) { b.classList.add('out'); setTimeout(() => { b.remove(); if (k.say === b) k.say = null; }, 400); } }, 6000);
 }
 function sendCursor(sx, sy) {
-  if (!net || !peers.size || mode === 'draw' || now() - lastCu < 200) return;
+  if (!net || !peers.size || mode === 'draw' || now() - lastCu < 120) return;
   lastCu = now(); const [x, y] = toWorld(sx, sy);
   const w = cfg.m === 'p' ? 1 : tool === 'spray' ? sprayRadius(size) * 2 : strokeWidth({ tool, sz: size });
   net.send('cu', { p: prof ? prof.id : '', x: r1(x), y: r1(y), w: r1(w) });
@@ -1155,7 +1159,7 @@ async function relayNet(code) {
   const pump = () => {
     if (busy || closed || !queue.length) return;
     busy = true; try { rawSend(queue.shift()); } catch (_) {}
-    setTimeout(() => { busy = false; pump(); }, 85);
+    setTimeout(() => { busy = false; pump(); }, 40);
   };
   const CH = 28000;
   const send = (k, d, to) => {
@@ -1164,7 +1168,8 @@ async function relayNet(code) {
     else { const id = rid(6), n = Math.ceil(body.length / CH); for (let i = 0; i < n; i++) queue.push({ f: me, k: '_p', to, d: { id, k, n, i, s: body.slice(i * CH, (i + 1) * CH) } }); }
     pump();
   };
-  const hello = force => { if (force || Date.now() - lastHi > 2000) { lastHi = Date.now(); queue.unshift({ f: me, k: 'hi' }); pump(); } };
+  let fresh = true;
+  const hello = force => { if (force || Date.now() - lastHi > 2000) { lastHi = Date.now(); queue.unshift({ f: me, k: 'hi', d: fresh ? { fresh: 1 } : null }); fresh = false; pump(); } };
   const touch = f => { const isNew = !known.has(f); known.set(f, Date.now()); if (isNew) { hello(true); h.join && h.join(f); } };
   const onEvent = ev => {
     if (closed || seen.has(ev.id)) return;
@@ -1174,7 +1179,7 @@ async function relayNet(code) {
     if (m.k === 'bye') { if (known.delete(m.f)) h.leave && h.leave(m.f); return; }
     touch(m.f);
     if (m.to && m.to !== me) return;
-    if (m.k === 'hi') return;
+    if (m.k === 'hi') { if (m.d && m.d.fresh && h.join) { hello(); h.join(m.f); } return; }   // recargó la página: se le reenvía el dibujo
     if (m.k === '_p') {
       const d = m.d || {}; if (typeof d.s !== 'string' || !(d.n > 0) || d.n > 400) return;
       const key = m.f + d.id; let p = parts.get(key);
@@ -1190,11 +1195,11 @@ async function relayNet(code) {
     status() { let n = 0; try { for (const [, ok] of pool.listConnectionStatus()) if (ok) n++; } catch (_) {} return `conectado a ${n} servidores`; },
     start() {
       sub = pool.subscribeMany(relayList(), { kinds: [25050], '#t': [tag], since: Math.floor(Date.now() / 1000) - 5 }, { onevent: onEvent });
-      setTimeout(() => hello(true), 400);
+      setTimeout(() => hello(true), 250);
       timers.push(setInterval(() => hello(true), 8000));
       timers.push(setInterval(() => {
         const t = Date.now();
-        for (const [f, last] of known) if (t - last > 25000) { known.delete(f); h.leave && h.leave(f); }
+        for (const [f, last] of known) if (t - last > 20000) { known.delete(f); h.leave && h.leave(f); }
         for (const [k, p] of parts) if (t - p.t > 60000) parts.delete(k);
       }, 5000));
     },
@@ -1277,6 +1282,10 @@ $('#picker').addEventListener('change', e => { setColor(e.target.value); pushRec
 $('#sizeIn').addEventListener('input', e => { size = +e.target.value; $('#sizeVal').textContent = size; });
 $('#opIn').addEventListener('input', e => { opacity = +e.target.value / 100; $('#opVal').textContent = e.target.value + '%'; });
 $('#undoBtn').onclick = undo;
+$('#clearBtn').onclick = async () => {
+  const ok = await modal('¿Borrar todo?', 'Se borra la hoja para todos en la sala. Si te arrepientes, toca ↶.', [['🗑️ Sí, borrar todo', true, 'danger'], ['Cancelar', false, 'ghost']]);
+  if (ok) submit({ t: 'clear' });
+};
 $('#redoBtn').onclick = redo;
 $('#zIn').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, view.s * 1.4);
 $('#zOut').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, view.s / 1.4);
