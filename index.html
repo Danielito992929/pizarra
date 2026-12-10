@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1f1b2e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -51,31 +51,34 @@
     padding:12px;text-transform:uppercase;letter-spacing:3px;font-weight:700;text-align:center;-webkit-user-select:text;user-select:text}
   .join button{background:var(--panel2);border-radius:var(--radius);padding:0 18px;font-weight:700}
 
-  .profs{display:flex;flex-wrap:wrap;gap:12px}
-  .pf{display:flex;flex-direction:column;align-items:center;gap:5px;width:72px;font-size:13px}
-  .pf span{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .pf .av{border:3px solid transparent;box-shadow:0 0 0 2px var(--panel2)}
-  .pf.on .av{border-color:var(--bg);box-shadow:0 0 0 3px var(--ok)}
-  .pf.on span{color:var(--ok);font-weight:700}
-  .pf.add .av{background:var(--panel)!important;color:var(--muted);font-size:30px}
-  .av{border-radius:50%;background:#555 center/cover no-repeat;display:grid;place-items:center;font-weight:800;color:#1f1b2e;flex:none}
-  #rooms{display:flex;flex-direction:column;gap:8px}
-  .room{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:var(--radius);padding:10px 12px;text-align:left;width:100%}
-  .room:active{background:var(--panel2)}
-  .room .tx{flex:1;min-width:0}
-  .room b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .room small{color:var(--muted)}
-  .room .go{font-size:20px;color:var(--accent)}
-  .empty{color:var(--muted);text-align:center;padding:16px;background:var(--panel);border-radius:var(--radius);font-size:14px}
-  .nameIn{width:100%;background:var(--panel);border:2px solid var(--panel2);color:var(--txt);border-radius:12px;padding:12px;margin:14px 0 10px;-webkit-user-select:text;user-select:text}
-  .pend{background:var(--accent);border-radius:12px;padding:10px 14px;text-align:center;font-weight:700;margin-bottom:6px}
+  .card{background:rgba(43,38,64,.88);border:1px solid rgba(255,255,255,.08);border-radius:22px;padding:16px;margin-top:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  .card h2{margin:0 0 12px;font-size:17px}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:10px 12px;text-align:left;width:100%;transition:transform .1s}
+  .row:active{transform:scale(.98);background:#433b60}
+  .row .tx{flex:1;min-width:0}
+  .row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+  .row small{color:var(--muted)}
+  .row .go{font-size:20px;color:var(--accent)}
+  .av{border-radius:50%;background:#555 center/cover no-repeat;display:grid;place-items:center;font-weight:800;color:#1f1b2e;flex:none;border:2px solid rgba(255,255,255,.85)}
+  .me{display:flex;align-items:center;gap:12px}
+  .me .tx{flex:1;min-width:0}
+  .me b{display:block;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .me small{color:var(--muted)}
+  .pill{background:var(--panel2);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px;flex:none}
+  .link{display:block;margin:8px auto 0;color:var(--muted);font-size:13px;text-decoration:underline}
+  .empty{color:var(--muted);text-align:center;padding:14px;font-size:14px}
+  .nameIn{width:100%;background:var(--bg);border:2px solid var(--panel2);color:var(--txt);border-radius:14px;padding:12px;margin:0 0 12px;-webkit-user-select:text;user-select:text}
+  .nameIn:focus{outline:none;border-color:var(--accent)}
+  .pend{background:var(--accent);border-radius:14px;padding:10px 14px;text-align:center;font-weight:700;margin-bottom:6px}
+  .mode{border-radius:18px}
+  #createBox .big{margin-top:16px}
   #photoPick{display:block;margin:0 auto 12px;position:relative;width:110px;height:110px}
   #photoPick .av{width:110px;height:110px;font-size:44px}
   #photoPick i{position:absolute;right:0;bottom:0;background:var(--accent);border-radius:50%;width:36px;height:36px;display:grid;place-items:center;font-style:normal}
   /* puntito de cada persona */
   .cur{position:absolute;left:0;top:0;z-index:4;pointer-events:none;transition:opacity .4s;will-change:transform}
-  .cur .dot{position:absolute;width:10px;height:10px;border-radius:50%;left:-5px;top:-5px;border:2px solid #fff;box-shadow:0 0 4px #0008}
-  .cur .av{position:absolute;width:34px;height:34px;left:-17px;top:-50px;border:3px solid #fff;box-shadow:0 2px 8px #0007;font-size:15px}
+  .cur .av{position:absolute;border:3px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.45);transition:width .15s,height .15s,left .15s,top .15s}
   .bub{display:flex;gap:8px;align-items:flex-start}
   .bub .av{width:28px;height:28px;font-size:12px}
   .msg .who{display:flex;align-items:center;gap:5px;margin-bottom:2px}
@@ -155,7 +158,7 @@
   .bub b{display:block;font-size:12px;margin-bottom:2px}
   .bub.out{opacity:0;transform:translateX(-20px)}
   @keyframes bubIn{from{opacity:0;transform:translateY(10px) scale(.95)}to{opacity:1;transform:none}}
-  #chatPanel{position:absolute;left:6px;right:6px;z-index:8;max-width:460px;margin:0 auto;height:min(46vh,420px);display:flex;flex-direction:column;
+  #chatPanel{position:absolute;left:6px;right:6px;bottom:calc(6px + var(--safe-b));z-index:8;max-width:460px;margin:0 auto;height:420px;display:flex;flex-direction:column;border:1px solid rgba(255,255,255,.08);
     background:#2b2640;border-radius:18px;contain:layout paint;box-shadow:0 -6px 30px #0008;overflow:hidden}
   .chHead{display:flex;align-items:center;gap:8px;padding:10px 10px 8px 14px;border-bottom:1px solid var(--panel2)}
   .chHead b{flex:1}
@@ -185,30 +188,48 @@
     <p class="sub">Dibujen juntos, en tiempo real</p>
     <div class="pend" id="pendNote" hidden></div>
 
-    <div class="step">1. ¿Quién eres?</div>
-    <div class="profs" id="profiles"></div>
-    <div class="note" id="profHint"></div>
-
-    <div class="step">2. Toca una sala para entrar</div>
-    <div id="rooms"><div class="empty">Cargando salas…</div></div>
-
-    <button class="big" id="newRoomBtn">➕ Crear sala nueva</button>
-
-    <div id="createBox" hidden>
-      <input class="nameIn" id="roomName" maxlength="30" placeholder="Nombre de la sala (opcional)">
-      <div class="modes">
-        <button class="mode on" data-mode="n"><span class="ic">🖌️</span><b>Hoja en blanco</b><small>Pinceles y colores</small></button>
-        <button class="mode" data-mode="p"><span class="ic">👾</span><b>Pixel art</b><small>Cuadrito por cuadrito</small></button>
+    <!-- Paso 1: elegir o crear perfil -->
+    <section id="pickScreen" hidden>
+      <div class="card">
+        <h2>¿Quién eres?</h2>
+        <div class="list" id="profiles"></div>
       </div>
-      <div class="chips" id="sizeChips" style="margin-top:10px"></div>
-      <div class="custom" id="customBox" hidden>
-        <input id="cw" type="number" inputmode="numeric" placeholder="Ancho">
-        <b>×</b>
-        <input id="ch" type="number" inputmode="numeric" placeholder="Alto">
+      <button class="big" id="newProfBtn">➕ Crear mi perfil</button>
+    </section>
+
+    <!-- Paso 2: salas -->
+    <section id="lobby" hidden>
+      <div class="card me">
+        <span id="meAv"></span>
+        <div class="tx"><b id="meName"></b><small>Tu perfil</small></div>
+        <button class="pill" id="editMeBtn">📷 Editar</button>
       </div>
-      <div class="note" id="sizeNote"></div>
-      <button class="big" id="createBtn">Crear y entrar ✨</button>
-    </div>
+      <button class="link" id="switchBtn">¿No eres tú? Cambiar de perfil</button>
+
+      <div class="card">
+        <h2>Salas</h2>
+        <div class="list" id="rooms"></div>
+      </div>
+
+      <button class="big" id="newRoomBtn">➕ Crear sala nueva</button>
+
+      <div class="card" id="createBox" hidden>
+        <h2>Nueva sala</h2>
+        <input class="nameIn" id="roomName" maxlength="30" placeholder="Nombre de la sala (opcional)">
+        <div class="modes">
+          <button class="mode on" data-mode="n"><span class="ic">🖌️</span><b>Hoja en blanco</b><small>Pinceles y colores</small></button>
+          <button class="mode" data-mode="p"><span class="ic">👾</span><b>Pixel art</b><small>Cuadrito por cuadrito</small></button>
+        </div>
+        <div class="chips" id="sizeChips" style="margin-top:12px"></div>
+        <div class="custom" id="customBox" hidden>
+          <input id="cw" type="number" inputmode="numeric" placeholder="Ancho">
+          <b>×</b>
+          <input id="ch" type="number" inputmode="numeric" placeholder="Alto">
+        </div>
+        <div class="note" id="sizeNote"></div>
+        <button class="big" id="createBtn">Crear y entrar ✨</button>
+      </div>
+    </section>
     <p class="note" id="storeNote" style="text-align:center;margin-top:18px"></p>
   </div>
 </div>
@@ -434,25 +455,37 @@ function loadProfiles(map) {
   const mine = (() => { try { return localStorage.getItem('pz-yo'); } catch (_) { return null; } })();
   if (mine && profiles[mine]) prof = profiles[mine];
 }
+function showScreen(which) {
+  $('#pickScreen').hidden = which !== 'pick'; $('#lobby').hidden = which !== 'lobby';
+  if (which === 'lobby') renderLobby(); else renderProfiles();
+  scrollTo(0, 0);
+}
+function renderLobby() {
+  if (!prof) return;
+  const a = $('#meAv'); a.innerHTML = ''; a.appendChild(avatar(prof, 58));
+  $('#meName').textContent = prof.name; renderRooms();
+}
 function selectProf(p) {
   prof = p; try { localStorage.setItem('pz-yo', p.id); } catch (_) {}
-  myName = p.name; showName(); renderProfiles();
+  myName = p.name; showName();
   if (pendingRoom) { const r = pendingRoom; pendingRoom = null; startRoom(r.code, r.cfg); }
+  else if (!$('#start').hidden) showScreen('lobby');
 }
+$('#newProfBtn').onclick = () => editProfile(null);
+$('#editMeBtn').onclick = () => prof && editProfile(prof);
+$('#switchBtn').onclick = () => { prof = null; try { localStorage.removeItem('pz-yo'); } catch (_) {} showScreen('pick'); };
 function renderProfiles() {
   const box = $('#profiles'); box.innerHTML = '';
   const list = Object.values(profiles).sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Todavía no hay perfiles. Crea el tuyo 👇'; box.appendChild(e); return; }
   for (const p of list) {
-    const b = document.createElement('button'); b.className = 'pf' + (prof && prof.id === p.id ? ' on' : '');
-    b.appendChild(avatar(p, 60)); const n = document.createElement('span'); n.textContent = p.name; b.appendChild(n);
-    b.onclick = () => (prof && prof.id === p.id) ? editProfile(p) : selectProf(p);
+    const b = document.createElement('button'); b.className = 'row';
+    b.appendChild(avatar(p, 46));
+    const tx = document.createElement('div'); tx.className = 'tx'; const n = document.createElement('b'); n.textContent = p.name; tx.appendChild(n); b.appendChild(tx);
+    const go = document.createElement('span'); go.className = 'go'; go.textContent = '➜'; b.appendChild(go);
+    b.onclick = () => selectProf(p);
     box.appendChild(b);
   }
-  const add = document.createElement('button'); add.className = 'pf add';
-  const a = document.createElement('div'); a.className = 'av'; a.style.width = a.style.height = '60px'; a.textContent = '+';
-  add.appendChild(a); const t = document.createElement('span'); t.textContent = 'Nuevo'; add.appendChild(t);
-  add.onclick = () => editProfile(null); box.appendChild(add);
-  $('#profHint').textContent = prof ? `Hola ${prof.name} 👋 · toca tu foto otra vez para cambiarla` : 'Toca tu perfil, o crea uno con ＋';
 }
 function readPhoto(file) {
   return new Promise((res, rej) => {
@@ -484,7 +517,7 @@ function editProfile(p) {
   ok.onclick = async () => {
     const name = inp.value.trim().slice(0, 20); if (!name) { toast('Escribe tu nombre'); inp.focus(); return; }
     const np = { id: draft.id, name, photo: draft.photo };
-    profiles[np.id] = np; $('#modal').hidden = true; selectProf(np); renderRooms();
+    profiles[np.id] = np; $('#modal').hidden = true; selectProf(np);
     const okNet = await storePut('perfil', np.id, { name: np.name, photo: np.photo });
     if (!okNet && !LOCAL) toast('Guardado en tu celular. Se subirá cuando haya conexión.', 3500);
     if (net) net.send('pf', np);
@@ -516,7 +549,7 @@ function renderRooms() {
   const list = Object.values(rooms).sort((a, b) => b.at - a.at).slice(0, 30);
   if (!list.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Todavía no hay salas. ¡Crea la primera! 👇'; box.appendChild(e); return; }
   for (const r of list) {
-    const b = document.createElement('button'); b.className = 'room';
+    const b = document.createElement('button'); b.className = 'row';
     b.appendChild(avatar(profiles[r.by] || { id: r.by, name: '?' }, 42));
     const tx = document.createElement('div'); tx.className = 'tx';
     const nb = document.createElement('b'); nb.textContent = r.name; tx.appendChild(nb);
@@ -531,16 +564,17 @@ function renderRooms() {
     box.appendChild(b);
   }
 }
+function redrawStart() { if ($('#start').hidden) return; if (!$('#lobby').hidden) renderLobby(); else renderProfiles(); }
 async function refreshStart() {
-  loadProfiles(cacheGet('perfil')); loadRooms(cacheGet('sala')); renderProfiles(); renderRooms();
-  $('#storeNote').textContent = '';
   try {
     const [pm, rm] = await Promise.all([storeList('perfil'), storeList('sala')]);
-    loadProfiles(pm); loadRooms(rm); renderProfiles(); renderRooms();
+    loadProfiles(pm); loadRooms(rm); $('#storeNote').textContent = '';
   } catch (_) {
-    $('#storeNote').textContent = '⚠️ Sin conexión: se muestran solo los perfiles y salas guardados en este celular.';
+    $('#storeNote').textContent = '⚠️ Sin conexión: se ven solo los perfiles y salas guardados en este celular.';
   }
+  redrawStart();
 }
+setInterval(() => { if (!$('#start').hidden && !document.hidden) refreshStart(); }, 20000);
 
 function goHome() { try { location.href = location.pathname + location.search; } catch (_) { location.reload(); } }
 function setHash(h) { try { history.replaceState(null, '', h); } catch (_) { /* vista previa: no se puede cambiar el link */ } }
@@ -773,7 +807,7 @@ function resize() {
   cv.width = Math.round(innerWidth * DPR); cv.height = Math.round(innerHeight * DPR);
   $('#zoomBtns').style.top = (topH() + 10) + 'px';
   $('#colorPanel').style.bottom = (botH() + 8) + 'px';
-  $('#chatPanel').style.bottom = (botH() + 8) + 'px';
+  try { if (chatOpen) sizeChat(); } catch (_) {}
   $('#chatBtn').style.bottom = (botH() + 12) + 'px';
   $('#bubbles').style.bottom = (botH() + 72) + 'px';
   dirty = true;
@@ -1033,24 +1067,26 @@ function moveCursor(from, m) {
   if (!k) {
     const el = document.createElement('div'); el.className = 'cur';
     const p = profiles[peerPid.get(from)] || profiles[m.p] || { id: from, name: '?' };
-    const dot = document.createElement('div'); dot.className = 'dot'; dot.style.background = nameColor(p.id); el.appendChild(dot);
-    el.appendChild(avatar(p, 34));
-    $('#app').appendChild(el); k = { el, x: 0, y: 0, t: 0, sx: -1, sy: -1 }; cursors.set(from, k);
+    const av = avatar(p, 34); el.appendChild(av);
+    $('#app').appendChild(el); k = { el, av, x: 0, y: 0, t: 0, sx: -1, sy: -1, w: 1, d: 0 }; cursors.set(from, k);
   }
-  k.x = +m.x; k.y = +m.y; k.t = now();
+  k.x = +m.x; k.y = +m.y; k.t = now(); k.w = clamp(+m.w || 1, 0.5, 500);
 }
 function placeCursors() {
   const t = now();
   for (const k of cursors.values()) {
     const sx = Math.round(view.x + k.x * view.s), sy = Math.round(view.y + k.y * view.s);
     if (sx !== k.sx || sy !== k.sy) { k.el.style.transform = `translate(${sx}px,${sy}px)`; k.sx = sx; k.sy = sy; }
+    const d = Math.round(clamp(k.w * view.s + 14, 26, 150));        // la foto crece con la punta del lápiz
+    if (d !== k.d) { const a = k.av.style; a.width = a.height = d + 'px'; a.left = a.top = (-d / 2) + 'px'; if (!a.backgroundImage) a.fontSize = Math.round(d * 0.45) + 'px'; k.d = d; }
     const vis = t - k.t < 2500 ? '1' : '0'; if (k.el.style.opacity !== vis) k.el.style.opacity = vis;
   }
 }
 function sendCursor(sx, sy) {
   if (!net || !peers.size || now() - lastCu < 60) return;
   lastCu = now(); const [x, y] = toWorld(sx, sy);
-  net.send('cu', { p: prof ? prof.id : '', x: r1(x), y: r1(y) });
+  const w = cfg.m === 'p' ? 1 : tool === 'spray' ? sprayRadius(size) * 2 : strokeWidth({ tool, sz: size });
+  net.send('cu', { p: prof ? prof.id : '', x: r1(x), y: r1(y), w: r1(w) });
 }
 function sendSync(to) { net.send('sy', { cfg, ops, chat }, to); }
 function setPeople() {
@@ -1173,7 +1209,7 @@ $('#menuBtn').onclick = async () => {
   const r = await modal('Menú', (rooms[roomCode] ? rooms[roomCode].name : 'Sala ' + roomCode) + (prof ? ` · ${prof.name}` : ''), [
     ['🔗 Compartir link de la sala', 'share'], ['📞 Abrir llamada en Jitsi', 'call'], ['💾 Guardar dibujo', 'save'],
     ['📝 Guardar chat', 'savechat'], [chatHidden ? '💬 Abrir chat' : '🔕 Cerrar chat', 'togglechat'],
-    ['🧹 Borrar toda la hoja (para todos)', 'clear', 'danger'], ['🆕 Salir y crear otra hoja', 'new'], ['Cerrar', null, 'ghost']]);
+    ['🧹 Borrar toda la hoja (para todos)', 'clear', 'danger'], ['🏠 Volver a las salas', 'new'], ['Cerrar', null, 'ghost']]);
   if (r === 'share') share(); else if (r === 'call') openCall(); else if (r === 'save') save();
   else if (r === 'savechat') saveChat();
   else if (r === 'togglechat') setChatHidden(!chatHidden);
@@ -1181,7 +1217,7 @@ $('#menuBtn').onclick = async () => {
     const ok = await modal('¿Borrar todo?', 'Se borra la hoja para todas las personas de la sala. Puedes deshacerlo con ↶.', [['Sí, borrar todo', true, 'danger'], ['Cancelar', false, 'ghost']]);
     if (ok) submit({ t: 'clear' });
   } else if (r === 'new') {
-    const ok = await modal('¿Salir de la sala?', 'Guarda tu dibujo antes si lo quieres conservar.', [['Salir', true, 'main'], ['Cancelar', false, 'ghost']]);
+    const ok = await modal('¿Volver a las salas?', 'La sala queda guardada en la lista. El dibujo no: guárdalo con 💾 si lo quieres conservar.', [['Volver', true, 'main'], ['Cancelar', false, 'ghost']]);
     if (ok) { net && net.leave(); goHome(); }
   }
 };
@@ -1282,9 +1318,16 @@ function notifyChat(c) {
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, 6000);
 }
+function sizeChat() {
+  const typing = document.activeElement === $('#chatIn');
+  const h = typing ? innerHeight - topH() - 12 : Math.min(440, Math.round(innerHeight * 0.55));
+  $('#chatPanel').style.height = Math.max(200, h) + 'px';
+}
+$('#chatIn').addEventListener('focus', () => setTimeout(sizeChat, 50));
+$('#chatIn').addEventListener('blur', () => setTimeout(sizeChat, 50));
 function setChatOpen(v) {
   chatOpen = v; $('#chatPanel').hidden = !v;
-  if (v) { $('#colorPanel').hidden = true; $('#bubbles').innerHTML = ''; unread = 0; updBadge(); renderChat(); if (matchMedia('(pointer:fine)').matches) $('#chatIn').focus(); }
+  if (v) { $('#colorPanel').hidden = true; $('#bubbles').innerHTML = ''; unread = 0; updBadge(); sizeChat(); renderChat(); if (matchMedia('(pointer:fine)').matches) $('#chatIn').focus(); }
   else $('#chatIn').blur();
 }
 function setChatHidden(v) {
@@ -1361,7 +1404,9 @@ requestAnimationFrame(render);
   if (code.length >= 4 && prof) startRoom(code, c);
   else {
     if (code.length >= 4) { pendingRoom = { code, cfg: c }; $('#pendNote').hidden = false; $('#pendNote').textContent = '👋 Te invitaron a una sala. Elige tu perfil para entrar.'; }
-    $('#start').hidden = false; renderSizeChips(); refreshStart();
+    $('#start').hidden = false; renderSizeChips();
+    showScreen(prof ? 'lobby' : 'pick');
+    refreshStart();
   }
 })();
 </script>
